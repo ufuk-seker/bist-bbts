@@ -25,6 +25,7 @@ import yfinance as yf
 
 from features import build_feature_table, compute_atr
 from bbts_model import compute_bbts
+from evaluate_features import decluster_signals
 from test_stocks import v3_hmm_bull
 
 warnings.filterwarnings("ignore")
@@ -120,10 +121,15 @@ def analyze_single_df(
         & (close > ema10)
     )
     above50 = close > ema50
-    sig_aplus = conf_raw & above50 & (pbull >= 50.0)
+    sig_aplus_raw = conf_raw & above50 & (pbull >= 50.0)
+    sig_tepki_raw = conf_raw & (~above50)
+    sig_70_raw = (bbts["bottom_ctx"] == 1) & (bbts["BBTS"] >= 70.0) & (bbts["BBTS"].shift(1) < 70.0)
+
+    # Independent cooldowns matching Pine Script v3 1-to-1
+    sig_aplus = decluster_signals(sig_aplus_raw, cooldown=15)
     sig_aplus_p4 = sig_aplus & (bbts["P4_vol"] >= 55.0)
-    sig_tepki = conf_raw & (~above50)
-    sig_70 = (bbts["bottom_ctx"] == 1) & (bbts["BBTS"] >= 70.0) & (bbts["BBTS"].shift(1) < 70.0)
+    sig_tepki = decluster_signals(sig_tepki_raw, cooldown=15) & (~sig_aplus)
+    sig_70 = decluster_signals(sig_70_raw, cooldown=15)
 
     # Exact AV v2
     bar_rng = (df["High"] - df["Low"]).replace(0, np.nan)
@@ -131,7 +137,7 @@ def analyze_single_df(
     vol_ma20 = df["Volume"].rolling(20, min_periods=10).mean()
     deep_bbts = bbts["BBTS"].shift(1).rolling(5, min_periods=3).min() < 20.0
     cl_low = close - df["Low"]
-    sig_av = (
+    sig_av_raw = (
         deep_bbts
         & (feat["pos_in_60d"] <= 0.55)
         & (bbts["BBTS"] <= 45.0)
@@ -141,6 +147,7 @@ def analyze_single_df(
         & (cl_low <= 1.80 * atr14)
         & (df["Volume"] >= 1.10 * vol_ma20)
     )
+    sig_av = decluster_signals(sig_av_raw, cooldown=10)
 
     # Gizli Toplama (Fiyat 10g yatay ±3%, dip alt yari, BBTS +15p yukseliyor, P4 >= 60)
     ret10 = (close / close.shift(10) - 1.0) * 100.0

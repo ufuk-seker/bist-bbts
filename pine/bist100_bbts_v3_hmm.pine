@@ -234,27 +234,30 @@ conf_raw      = bottom_ctx and was_below_50 and (bbts >= conf_th) and (bbts[1] <
 strong_raw    = bottom_ctx and (bbts >= strong_th) and (bbts[1] < strong_th)
 
 var int last_early_bar  = -999
+var int last_aplus_bar  = -999
 var int last_conf_bar   = -999
 var int last_strong_bar = -999
 
-early_sig  = early_raw  and (bar_index - last_early_bar  >= cooldown_n)
-conf_sig   = conf_raw   and (bar_index - last_conf_bar   >= cooldown_n)
-strong_sig = strong_raw and (bar_index - last_strong_bar >= cooldown_n)
+// 3-tier Confirmed Signal Split (with independent A+ ONAY cooldown so an earlier TEPKİ never blocks an A+ upgrade!)
+aplus_raw = conf_raw and above_ema50 and hmm_bull_ok
+conf_only_raw = conf_raw and above_ema50 and not hmm_bull_ok
+tepki_raw = conf_raw and not above_ema50
+
+early_sig  = early_raw     and (bar_index - last_early_bar  >= cooldown_n)
+sig_aplus  = aplus_raw     and (bar_index - last_aplus_bar  >= cooldown_n)
+sig_conf   = conf_only_raw and (bar_index - last_conf_bar   >= cooldown_n) and not sig_aplus
+sig_tepki  = tepki_raw     and (bar_index - last_conf_bar   >= cooldown_n) and not sig_aplus
+strong_sig = strong_raw    and (bar_index - last_strong_bar >= cooldown_n)
+conf_sig   = sig_aplus or sig_conf or sig_tepki
 
 if early_sig
     last_early_bar := bar_index
-if conf_sig
+if sig_aplus
+    last_aplus_bar := bar_index
+if sig_conf or sig_tepki
     last_conf_bar := bar_index
 if strong_sig
     last_strong_bar := bar_index
-
-// 3-tier Confirmed Signal Split:
-//   A+ ONAY : CONF + EMA50 Üstü + HMM Bull >= 50% (84% OOS win rate tier)
-//   CONF    : CONF + EMA50 Üstü (HMM henüz <50%)
-//   TEPKİ   : CONF + EMA50 Altı (Düşen trend / kanal içi tepki)
-sig_aplus   = conf_sig and above_ema50 and hmm_bull_ok
-sig_conf    = conf_sig and above_ema50 and not hmm_bull_ok
-sig_tepki   = conf_sig and not above_ema50
 
 // Optional Aggressive Bounce Hunter (AV v2) — 100% independent of core BBTS / HMM signals
 // Filters: deep BBTS (<20), still in lower half of 60d range (<=55%), BBTS still low (<=45),
