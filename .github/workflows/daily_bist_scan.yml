@@ -1,0 +1,41 @@
+name: Daily BIST BBTS Scan
+
+on:
+  schedule:
+    # Hafta içi her iş günü 15:25 UTC = 18:25 İstanbul saati (BIST kapanış sonrası)
+    - cron: '25 15 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scan-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run full BIST BBTS v3 HMM scanner
+        run: python src/stock_scanner.py --no-browser
+
+      - name: Commit updated dashboard and live journal
+        run: |
+          git config user.name "BIST BBTS Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add docs/index.html results/sinyal_gunlugu.csv results/bist_tum_tarama.csv data/bist_all_tickers.csv
+          if ! git diff --cached --quiet; then
+            git commit -m "Daily BIST BBTS scan $(date +'%Y-%m-%d')"
+            git push
+          else
+            echo "No changes to commit."
+          fi

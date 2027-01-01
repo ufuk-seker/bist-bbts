@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+data/raw/
+data/clean/
+data/stocks_ohlcv/
+results/stage*.csv
+results/stocks30_*.csv
+results/*.png
+.DS_Store
+Thumbs.db
