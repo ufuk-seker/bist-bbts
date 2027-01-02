@@ -28,12 +28,13 @@ show_aggr   = input.bool(true, "Agresif Tepki Avı (AV) Göster", group=grp_sig)
 show_hmm_ln = input.bool(false, "HMM Bull % Çizgisini Panelde Göster", group=grp_sig)
 use_barcol  = input.bool(true, "Sinyallerde Mumları Renklendir", group=grp_sig)
 
-grp_sec  = "3. BIST Sektör Yayılımı Sembolleri"
-use_breadth = input.bool(true, "BIST 4-Endeks Yayılımını Kullan", group=grp_sec)
-sym_xu100   = input.symbol("BIST:XU100", "XU100 Sembolü", group=grp_sec)
-sym_xu030   = input.symbol("BIST:XU030", "XU030 Sembolü", group=grp_sec)
-sym_xbank   = input.symbol("BIST:XBANK", "XBANK Sembolü", group=grp_sec)
-sym_xusin   = input.symbol("BIST:XUSIN", "XUSIN Sembolü", group=grp_sec)
+grp_sec  = "3. Sektör Yayılımı (Otomatik BIST / ABD)"
+use_breadth = input.bool(true, "4-Endeks Sektör Yayılımını Kullan", group=grp_sec)
+auto_market = input.bool(true, "Borsayı Otomatik Algıla (BIST → XU100 | Diğer → ABD)", group=grp_sec)
+sym_xu100   = input.symbol("BIST:XU100", "Manuel Endeks 1", group=grp_sec)
+sym_xu030   = input.symbol("BIST:XU030", "Manuel Endeks 2", group=grp_sec)
+sym_xbank   = input.symbol("BIST:XBANK", "Manuel Endeks 3", group=grp_sec)
+sym_xusin   = input.symbol("BIST:XUSIN", "Manuel Endeks 4", group=grp_sec)
 
 // --- Helpers ---
 scale_0_100(float val, float lo, float hi) =>
@@ -163,10 +164,16 @@ idx_metrics(float src) =>
     float n10 = math.max(-3.0, math.min(3.0, math.log(src / math.max(src[10], 1e-10)) / math.max(v20 * math.sqrt(10.0), 1e-10)))
     [abv, p5, n10]
 
-[a100, p5_100, n10_100] = request.security(sym_xu100, timeframe.period, idx_metrics(close), barmerge.gaps_off, barmerge.lookahead_off)
-[a030, p5_030, n10_030] = request.security(sym_xu030, timeframe.period, idx_metrics(close), barmerge.gaps_off, barmerge.lookahead_off)
-[abnk, p5_bnk, n10_bnk] = request.security(sym_xbank, timeframe.period, idx_metrics(close), barmerge.gaps_off, barmerge.lookahead_off)
-[asin, p5_sin, n10_sin] = request.security(sym_xusin, timeframe.period, idx_metrics(close), barmerge.gaps_off, barmerge.lookahead_off)
+bool is_bist_mkt = str.contains(str.upper(syminfo.prefix), "BIST")
+string eff_s1    = auto_market ? (is_bist_mkt ? "BIST:XU100" : "AMEX:SPY")   : sym_xu100
+string eff_s2    = auto_market ? (is_bist_mkt ? "BIST:XU030" : "NASDAQ:QQQ") : sym_xu030
+string eff_s3    = auto_market ? (is_bist_mkt ? "BIST:XBANK" : "AMEX:XLF")   : sym_xbank
+string eff_s4    = auto_market ? (is_bist_mkt ? "BIST:XUSIN" : "AMEX:XLI")   : sym_xusin
+
+[a100, p5_100, n10_100] = request.security(eff_s1, timeframe.period, idx_metrics(close), barmerge.gaps_off, barmerge.lookahead_off)
+[a030, p5_030, n10_030] = request.security(eff_s2, timeframe.period, idx_metrics(close), barmerge.gaps_off, barmerge.lookahead_off)
+[abnk, p5_bnk, n10_bnk] = request.security(eff_s3, timeframe.period, idx_metrics(close), barmerge.gaps_off, barmerge.lookahead_off)
+[asin, p5_sin, n10_sin] = request.security(eff_s4, timeframe.period, idx_metrics(close), barmerge.gaps_off, barmerge.lookahead_off)
 
 frac_abv20     = (nz(a100) + nz(a030) + nz(abnk) + nz(asin)) / 4.0
 frac_pos5      = (nz(p5_100) + nz(p5_030) + nz(p5_bnk) + nz(p5_sin)) / 4.0
@@ -382,7 +389,8 @@ if barstate.islast
     table.cell(dash, 0, 8,  "P4 Hacim Akışı",  text_color=color.silver, text_size=size.tiny)
     table.cell(dash, 1, 8,  str.tostring(p4_vol, "#.0"),       text_color=p4_vol >= 55 ? color.lime : color.gray, text_size=size.tiny)
 
-    table.cell(dash, 0, 9,  "P5 BIST Yayılım", text_color=color.silver, text_size=size.tiny)
+    string p5_lbl = auto_market ? (is_bist_mkt ? "P5 BIST Yayılım" : "P5 ABD Yayılım") : "P5 Yayılım"
+    table.cell(dash, 0, 9,  p5_lbl,           text_color=color.silver, text_size=size.tiny)
     table.cell(dash, 1, 9,  str.tostring(p5_breadth, "#.0"),   text_color=p5_breadth >= 55 ? color.lime : color.gray, text_size=size.tiny)
 
     table.cell(dash, 0, 10, "Onaylı Sütun",    text_color=color.silver, text_size=size.tiny)
